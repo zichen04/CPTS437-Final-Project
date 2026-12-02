@@ -22,30 +22,51 @@ The model-based branch is MBPO-inspired, not a claim that we will reproduce the 
 ```text
 .
 ├── README.md
-├── requirements.txt          # Add and pin packages after a tested setup
+├── requirements.txt          # Dependencies; pin versions after a tested Colab run
 ├── .gitignore
 ├── src/                      # Shared environment, training, and evaluation code
 │   └── methods/              # Method-specific implementations
 ├── configs/                  # Run settings and fixed comparison budgets
-├── notebooks/                # Colab launcher to call python files
+├── notebooks/                # Thin Colab launchers that call Python modules
 └── results/                  # Small final tables and figures for the report
 ```
 
 ## Train with Google Colab
 
-Google Colab is our default training environment. The algorithms and evaluation logic live in Python files in `src/`; the notebook is a small launcher for setup, training commands, and plots. Do not maintain a second copy of algorithms inside a notebook.
+Google Colab is our default training environment. The algorithms and evaluation logic live in Python files in `src/`; the notebook is a small launcher for setup, training commands, and plots. Shared code on GitHub can be cloned; the local dynamics pilot can be uploaded without pushing. Do not maintain a second copy of algorithms inside a notebook.
 
 ### Start a Colab session
 
 1. Go to [Google Colab](https://colab.research.google.com/), choose **File > Open notebook > GitHub**, find this repository, and open the launcher notebook after it has been added. You can also use **File > Upload notebook** for a local `.ipynb` file.
 2. Start with a standard CPU runtime. Try a GPU later only if a timed pilot shows that it improves throughput.
-3. In the launcher notebook, clone the repository and install its tested dependencies. Replace `OWNER` with the GitHub owner:
+3. In the launcher notebook, clone the repository and install its dependencies:
 
 ```python
-!git clone https://github.com/OWNER/CPTS437-Final-Project.git
+!git clone https://github.com/zichen04/CPTS437-Final-Project.git
 %cd CPTS437-Final-Project
 !python -m pip install -r requirements.txt
 ```
+
+## Dynamics pilot on `feature/dynamics-rollouts`
+
+The dynamics pilot is separate from the starter PPO script. It collects real PandaReach episodes with random actions, splits complete episodes into training and held-out groups, trains a neural network to predict the next robot observation and achieved goal, and chains predictions into imagined rollouts. It compares 1-, 3-, and 5-step prediction errors with a simple no-movement baseline. This gives an initial quantitative model result, but it does **not yet** train SAC or PPO on imagined transitions.
+
+From the repository root, after installing `requirements.txt`, the proposed manual command is:
+
+```powershell
+python -m src.dynamics_experiment --episodes 100 --epochs 40 --horizons 1 3 5 --seed 42 --output-dir runs/dynamics_seed42
+```
+
+The command writes `rollout_metrics.csv`, `run_summary.json`, and `dynamics_model.pt` under the output directory. `runs/` and model files are ignored by Git. The `model_goal_rmse` column measures predicted achieved-goal error; `unchanged_goal_rmse` is the no-movement comparison. Lower is better. Check the held-out window counts and inspect multi-step error before using the model for policy training.
+
+For Colab **without pushing**, use the local `notebooks/dynamics_colab.ipynb` and `dynamics_colab_bundle.zip` files:
+
+1. Open [Google Colab](https://colab.research.google.com/) and choose **File > Upload notebook**. Select `notebooks/dynamics_colab.ipynb` from this repository folder.
+2. Run the first code cell. When prompted, upload `dynamics_colab_bundle.zip` from the repository folder. It contains only the dynamics pilot files and `requirements.txt`; the teammate's PPO script is not needed.
+3. Run the remaining cells in order. They install dependencies, mount Google Drive, run the experiment, and display the metrics. For a quick check, use the notebook's suggested 10-episode, 2-epoch setting.
+4. Find `rollout_metrics.csv`, `run_summary.json`, and `dynamics_model.pt` in `MyDrive/CPTS437-Final-Project/runs/dynamics_seed42`.
+
+The zip is ignored by Git and stays on this computer. Rebuild it after changing the dynamics Python files; otherwise Colab will still run the older bundled version. Dependency versions are not yet pinned to a verified Colab runtime.
 
 ## Team responsibilities
 
@@ -61,5 +82,4 @@ Each member should review another member's changes. Agree on the observation for
 ## Git workflow
 
 Work in a feature branch (for example, `feature/baseline` or `feature/rnd`), then open a pull request for review. Commit source code, configuration, and small report figures. Keep generated experience, checkpoints, full logs, local environments, and secrets out of Git.
-
 

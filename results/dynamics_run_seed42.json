@@ -1,0 +1,11 @@
+{
+  "env_id": "PandaReach-v3",
+  "seed": 42,
+  "training_episodes": 80,
+  "held_out_episodes": 20,
+  "training_transitions": 3438,
+  "held_out_transitions": 878,
+  "epochs": 40,
+  "final_normalized_training_loss": 0.04767526417684596,
+  "elapsed_seconds": 15.155823958999918
+}

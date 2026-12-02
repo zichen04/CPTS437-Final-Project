@@ -1,3 +1,7 @@
-# Add exact package versions after the team verifies one working setup.
-# Likely packages include panda-gym, stable-baselines3, gymnasium,
-# numpy, pandas, and matplotlib. Do not treat this file as runnable yet.
+# Direct dependencies used by the starter PPO script and dynamics pilot.
+# Pin exact versions after the team verifies a working Colab run.
+gymnasium
+numpy
+panda-gym
+stable-baselines3
+torch
