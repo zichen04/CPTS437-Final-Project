@@ -238,6 +238,71 @@ PyBullet physics state. Label recovered runs in the report. Old snapshots are
 retained, so allow Drive space for replay copies. These files use pickle and should
 only be loaded from your own experiment outputs.
 
+## LLM policy initialization experiment
+
+This separate experiment asks whether one LLM-generated initialization helps a
+small PandaReach policy learn using fewer interactions or less total time. The
+starting commit is `5368b39`; work lives on `feature/llm-weight-init`.
+
+The first increment provides `src/methods/tiny_policy.py` and
+`src/methods/llm_init.py`. The shared SAC actor receives goal error
+(`desired_goal - achieved_goal`, x/y/z in metres), followed by end-effector
+velocity (x/y/z in metres per second). Its mean network is `6 -> 16 ReLU -> 3`,
+with 163 editable parameters. SAC applies its normal tanh action transformation.
+The initial log-standard-deviation head has zero weights and bias -1 in every
+condition, so its initial uncertainty is independent of hidden activations.
+Both that head and the mean network remain trainable afterward. Critics use
+the same six features and two 128-unit hidden layers in all conditions.
+
+The planned conditions are random initialization, one saved LLM initialization,
+and a proportional controller with velocity damping encoded in the same network.
+The controller uses fixed gains (position 10, velocity 1) as a comparison, not as
+an optimized solution. Every condition must use the same learner settings and
+matching critic initialization for each seed. These policies have a different
+architecture from the earlier dynamics experiment, so comparisons must use the
+new matched baseline.
+
+A weight proposal is a JSON object with exactly `schema_version: 1`,
+`architecture: "reach_6_16_3_v1"`, and a `weights` object containing:
+
+| Tensor | Shape | Meaning |
+| --- | --- | --- |
+| `hidden_weight` | 16 x 6 | Rows are hidden units; columns follow the feature order above |
+| `hidden_bias` | 16 | Bias before ReLU |
+| `mean_weight` | 3 x 16 | Rows are x/y/z action means before tanh |
+| `mean_bias` | 3 | Output bias before tanh |
+
+Values must be finite JSON numbers within +/-32. Unknown or duplicate keys,
+wrong dimensions, booleans, strings, and Markdown-wrapped responses are rejected.
+The loader validates the entire proposal before changing parameters. It applies
+one initialization before any data collection or optimizer updates, changes only
+the mean-network parameters, and preserves the original Parameter objects used by
+the optimizer. Accepted weights can be saved, loaded, and identified by a hash;
+existing proposal files are not overwritten. Invalid proposals never fall back
+silently to a random initialization.
+
+Focused checks are supplied for manual execution:
+
+```powershell
+python -m unittest discover -s tests -p test_llm_init.py -v
+```
+
+This increment does not yet call an LLM or launch the initialization comparison.
+The remaining increments will add bounded open-model inference and saved prompt/
+response artifacts, matched SAC runs with complete timing and interaction counts,
+and a separate Colab launcher. The first version uses one saved proposal across
+RL seeds; repeated edits during training are outside its scope. Final evaluation
+goals must be separate from any proposal-selection feedback. LLM loading and
+generation costs must be reported alongside RL costs.
+
+The acceptance checks for review are: actual actor weights match the saved
+proposal; critics and initial uncertainty are controlled; malformed proposals
+fail clearly; initialization can be reused without LLM inference; the three
+conditions have matching training/evaluation budgets; costs include LLM overhead;
+and the Colab archive contains every required file. Tests and training are run
+manually by the team, and runtime success is reported separately from learning
+improvements.
+
 ## Team responsibilities
 
 | Role | Responsibility |
