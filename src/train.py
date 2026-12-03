@@ -32,6 +32,7 @@ def run_experiment(
         use_curiosity=use_curiosity,
         curiosity_beta=config.curiosity_beta,
         batch_size=config.batch_size,
+        seed=config.seed,
     )
     eval_env = None
     try:

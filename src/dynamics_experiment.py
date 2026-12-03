@@ -23,7 +23,10 @@ from src.methods.dynamics import (
     dynamic_state,
     fit_dynamics,
     imagine_rollout,
+    dynamics_checkpoint,
 )
+from src.envs import goal_start_for_env
+from src.runtime import dependency_versions, save_dependency_snapshot
 
 
 def collect_episodes(env: gym.Env, count: int, seed: int) -> list[list[Transition]]:
@@ -75,7 +78,7 @@ def rollout_metrics(
 ) -> list[dict[str, float | int]]:
     """Compare imagined open-loop states with real held-out trajectories."""
     rng = np.random.default_rng(seed)
-    goal_dim = len(held_out_episodes[0][0].observation["achieved_goal"])
+    goal_slice = slice(model.goal_start, model.goal_start + 3)
     rows: list[dict[str, float | int]] = []
 
     for horizon in horizons:
@@ -121,10 +124,10 @@ def rollout_metrics(
                 "model_state_rmse": float(np.sqrt(np.mean((predicted - actual) ** 2))),
                 "unchanged_state_rmse": float(np.sqrt(np.mean((unchanged - actual) ** 2))),
                 "model_goal_rmse": float(
-                    np.sqrt(np.mean((predicted[:, -goal_dim:] - actual[:, -goal_dim:]) ** 2))
+                    np.sqrt(np.mean((predicted[:, goal_slice] - actual[:, goal_slice]) ** 2))
                 ),
                 "unchanged_goal_rmse": float(
-                    np.sqrt(np.mean((unchanged[:, -goal_dim:] - actual[:, -goal_dim:]) ** 2))
+                    np.sqrt(np.mean((unchanged[:, goal_slice] - actual[:, goal_slice]) ** 2))
                 ),
             }
         )
@@ -147,11 +150,22 @@ def main() -> None:
 
     if args.episodes < 2 or args.max_windows < 1:
         parser.error("--episodes must be at least 2 and --max-windows must be positive.")
+    if args.epochs < 1 or args.batch_size < 1 or any(h < 1 for h in args.horizons):
+        parser.error("Epochs, batch size, and horizons must be positive.")
+    if not 0 < args.train_fraction < 1:
+        parser.error("Require 0 < train_fraction < 1.")
+    if args.output_dir.exists() and (
+        not args.output_dir.is_dir() or any(args.output_dir.iterdir())
+    ):
+        parser.error("Choose an empty output directory; existing pilot results will not be overwritten.")
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    save_dependency_snapshot(args.output_dir)
 
     started = time.perf_counter()
     env = gym.make(args.env_id)
     try:
         task = env.unwrapped.task
+        goal_start = goal_start_for_env(env)
         reward_fn = lambda achieved, desired: task.compute_reward(
             achieved, desired, {}
         )
@@ -173,6 +187,7 @@ def main() -> None:
             epochs=args.epochs,
             batch_size=args.batch_size,
             seed=args.seed,
+            goal_start=goal_start,
         )
 
         rows = rollout_metrics(
@@ -194,11 +209,7 @@ def main() -> None:
         writer.writerows(rows)
 
     torch.save(
-        {
-            "state_dim": model.state_dim,
-            "action_dim": model.action_dim,
-            "state_dict": model.state_dict(),
-        },
+        dynamics_checkpoint(model),
         args.output_dir / "dynamics_model.pt",
     )
     summary = {
@@ -211,6 +222,9 @@ def main() -> None:
         "epochs": args.epochs,
         "final_normalized_training_loss": training_loss,
         "elapsed_seconds": time.perf_counter() - started,
+        "model_format_version": 2,
+        "goal_start": model.goal_start,
+        "versions": dependency_versions(),
     }
     (args.output_dir / "run_summary.json").write_text(
         json.dumps(summary, indent=2), encoding="utf-8"

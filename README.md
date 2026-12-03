@@ -24,7 +24,7 @@ The model-based branch is MBPO-inspired, not a claim that we will reproduce the 
 - `python -m src.sac_experiment` trains a SAC baseline, the existing curiosity method with SAC, or SAC using imagined transitions.
 
 The original methods table describes the research plan. RND and HER are not
-implemented. The dynamics predictor completed the initial Colab run; the newer
+implemented. The original dynamics pilot completed the initial Colab run; the corrected model,
 SAC integration and training notebook still need manual runtime validation.
 
 ## Repository layout
@@ -38,6 +38,8 @@ SAC integration and training notebook still need manual runtime validation.
 │   ├── config.py             # Original PPO settings
 │   ├── envs.py               # Shared environment creation
 │   ├── evaluate.py           # Task-reward policy evaluation
+│   ├── runtime.py            # Dependency and random-state records
+│   ├── checkpoints.py        # Periodic recovery snapshots
 │   ├── train.py              # Original PPO comparison
 │   ├── dynamics_experiment.py # Prediction accuracy experiment
 │   ├── sac_experiment.py     # SAC baseline, curiosity, or imagined rollouts
@@ -52,6 +54,7 @@ SAC integration and training notebook still need manual runtime validation.
 │   └── training_colab.ipynb  # SAC policy training and learning curves
 ├── tools/
 │   └── build_colab_bundle.py # Build ZIPs for notebook uploads
+├── tests/                    # Focused checks to run manually
 ├── results/                  # Small final tables and figures for the report
 └── docs/                     # Milestone drafts
 ```
@@ -80,7 +83,7 @@ changes and does not require a push.
 
 ## Dynamics pilot on `feature/dynamics-rollouts`
 
-The dynamics pilot is separate from the starter PPO script. It collects real PandaReach episodes with random actions, splits complete episodes into training and held-out groups, trains a neural network to predict the next robot observation and achieved goal, and chains predictions into imagined rollouts. It compares 1-, 3-, and 5-step prediction errors with a simple no-movement baseline. This gives an initial quantitative model result, but it does **not yet** train SAC or PPO on imagined transitions.
+The dynamics pilot is separate from the starter PPO script. It collects real PandaReach episodes with random actions, splits complete episodes into training and held-out groups, trains a neural network to predict the next physical observation, derives the achieved goal from it, and chains predictions into imagined rollouts. It compares 1-, 3-, and 5-step prediction errors with a simple no-movement baseline. This experiment measures prediction accuracy; policy training is handled by the separate SAC experiment below.
 
 From the repository root, after installing `requirements.txt`, the proposed manual command is:
 
@@ -97,9 +100,19 @@ generated `dynamics_colab_bundle.zip`:
 1. Open [Google Colab](https://colab.research.google.com/) and choose **File > Upload notebook**. Select `notebooks/dynamics_colab.ipynb` from this repository folder.
 2. Run the first code cell. When prompted, upload `dynamics_colab_bundle.zip` from the repository folder. It contains only the dynamics pilot files and `requirements.txt`; the teammate's PPO script is not needed.
 3. Run the remaining cells in order. They install dependencies, mount Google Drive, run the experiment, and display the metrics. For a quick check, use the notebook's suggested 10-episode, 2-epoch setting.
-4. Find `rollout_metrics.csv`, `run_summary.json`, and `dynamics_model.pt` in `MyDrive/CPTS437-Final-Project/runs/dynamics_seed42`.
+4. Find `rollout_metrics.csv`, `run_summary.json`, `requirements.lock.txt`, and
+   `dynamics_model.pt` in the fresh `MyDrive/CPTS437-Final-Project/runs/pilot_seed<seed>_<timestamp>/`
+   folder printed by the notebook. Failed runs cannot display earlier results.
 
 The zip is ignored by Git and stays on this computer. Rebuild it after changing the dynamics Python files; otherwise Colab will still run the older bundled version. Dependency versions are not yet pinned to a verified Colab runtime.
+
+The corrected model predicts the physical observation once, then derives the
+achieved goal from that prediction. Reach uses the robot position; Push, Slide,
+and PickAndPlace use the object's position following the robot fields. The mapping
+is checked against real transitions before fitting. Other task mappings must be
+implemented explicitly. Earlier saved seed-42 results used the old redundant
+prediction model and remain historical; rerun the pilot for corrected metrics.
+Old dynamics checkpoints are not compatible with the corrected model format.
 
 ## SAC policy training with imagined experience
 
@@ -136,15 +149,20 @@ These commands default to 100,000 real training steps. Repeat the selected metho
 with the same set of seeds, such as 42, 43, and 44. The command refuses to overwrite
 a nonempty output directory. A small run checks execution, not learning quality.
 
-Each run saves `config.json` (including installed package versions),
+Each run saves `config.json` (including installed package versions and source hashes),
+`requirements.lock.txt` (the installed dependency snapshot),
 `evaluations.csv`, `run_summary.json`, `best_policy.zip`, and `final_policy.zip`.
 Dynamics runs also save `dynamics_metrics.csv` and `dynamics_model.pt`.
-Check that model updates and generated transitions are nonzero in a dynamics run.
+Check that model updates, generated transitions, and synthetic samples consumed
+are nonzero in a dynamics run. Dynamics mode rejects settings that round to zero
+synthetic samples per batch. Training seeds explicitly determine episode seeds,
+including SB3 automatic resets. Imagined action sampling has a separate RNG stream.
 Compare success versus `real_steps`, plus elapsed time including evaluation;
 evaluation interactions are separate from the real training budget. Dynamics
-training loss is not a held-out accuracy metric. Keep the earlier prediction pilot
-for checking rollout accuracy. The saved policies support evaluation; resuming the
-full experiment with replay buffers and callback state is not implemented.
+training loss is not a held-out accuracy metric. Online refits log one-step error on
+a held-out subset for each fit; those samples may enter training during later fits.
+Use the separate prediction pilot's episode split for rollout accuracy. Replay
+sampling counters expose synthetic-data reuse; generation alone does not prove use.
 
 The SB3 dependency range targets the 2.7 API used by the replay integration;
 the new policy experiment still needs a manual runtime check.
@@ -167,7 +185,8 @@ the new policy experiment still needs a manual runtime check.
    install dependencies, and mount Drive.
 4. Leave `MODE = 'smoke'`, `METHODS = ['baseline', 'dynamics']`, and `SEEDS = [42]`
    for the first manual check. This runs 1,200 real steps per method. Confirm both
-   finish and the dynamics summary shows nonzero model updates and imagined data.
+   finish and the dynamics summary shows nonzero model updates, imagined data,
+   and synthetic samples consumed.
 5. Change `MODE = 'full'` and rerun the settings and following cells for the
    100,000-step runs. For final comparisons use the same seeds for every method,
    for example `[42, 43, 44]`. Add `'curiosity'` to `METHODS` to run the existing
@@ -179,18 +198,52 @@ the new policy experiment still needs a manual runtime check.
 
 The settings cell creates a fresh experiment folder each time it runs. To rerun
 training, rerun that cell first; the trainer refuses to overwrite an existing run.
-After an interrupted session, completed runs and partial evaluation CSVs remain
-on Drive, but continuing a run from its replay and callback state is not supported.
+After an interrupted session, completed runs, partial evaluation CSVs, and completed
+recovery snapshots remain on Drive. The notebook saves the source bundle in the
+experiment folder so the same code can be uploaded for recovery.
 
 Use `dynamics_colab.ipynb` to measure prediction accuracy and
 `training_colab.ipynb` to measure policy learning. Both call reusable `.py` modules.
+
+### Manual checks and interrupted runs
+
+The following checks are provided for manual execution; they have not been run by
+the coding agent:
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+Run the short baseline and dynamics commands above. Then try 10,000 steps with
+full-run settings to measure runtime and inspect learning curves before scaling
+up. Passing checks does not guarantee learning
+improvements or uninterrupted Colab availability.
+
+Full runs save a recovery snapshot every 10,000 steps and at completion.
+`--checkpoint-freq` changes the interval. Snapshots contain policy and optimizer
+state, real/synthetic replay, dynamics/curiosity state, evaluation history, episode
+seed state, and RNG state. Each snapshot has checksums; `checkpoints/latest.json`
+points only to a completed snapshot. Incomplete directories are not recovery points.
+An interrupted full run can be continued into a fresh output directory:
+
+```powershell
+python -m src.sac_experiment --resume-from runs/sac_dynamics_seed42/checkpoints/latest.json --output-dir runs/sac_dynamics_seed42_recovered
+```
+
+`--total-timesteps` can increase the overall target. Other experiment settings must
+match the saved configuration. Recovery requires matching training source and core
+dependency versions; keep the original bundle and dependency snapshot. It restores
+training state and starts the next seeded episode, rather than restoring an exact
+PyBullet physics state. Label recovered runs in the report. Old snapshots are
+retained, so allow Drive space for replay copies. These files use pickle and should
+only be loaded from your own experiment outputs.
 
 ## Team responsibilities
 
 | Role | Responsibility |
 | --- | --- |
-| Baseline and setup | Integrate the existing setup code; make SAC train and save reliably |
-| Curiosity | Implement RND and verify the intrinsic reward before full runs |
+| Baseline and setup | Validate shared setup, SAC baseline training, and saving; record working dependencies |
+| Curiosity | Develop the curiosity method, validate intrinsic rewards, and compare using the shared SAC learner |
 | Dynamics | Train and validate a next-state model; add short model-generated rollouts |
 | Evaluation and integration | Build shared evaluation, organize seeds, summarize results and figures |
 

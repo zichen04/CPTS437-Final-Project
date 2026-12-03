@@ -17,7 +17,7 @@ COMMON = ["requirements.txt", "src/__init__.py", "src/methods/__init__.py"]
 BUNDLES = {
     "pilot": (
         "dynamics_colab_bundle.zip",
-        COMMON + ["src/methods/dynamics.py", "src/dynamics_experiment.py"],
+        COMMON + ["src/methods/dynamics.py", "src/dynamics_experiment.py", "src/envs.py", "src/runtime.py"],
     ),
     "training": (
         "training_colab_bundle.zip",
@@ -25,6 +25,8 @@ BUNDLES = {
             "src/envs.py", "src/evaluate.py", "src/sac_experiment.py",
             "src/methods/curiosity.py", "src/methods/dynamics.py",
             "src/methods/model_based.py",
+            "src/checkpoints.py", "src/runtime.py",
+            "tests/test_review_fixes.py",
         ],
     ),
 }

@@ -41,22 +41,21 @@ def copy_observation(observation: Observation) -> dict[str, np.ndarray]:
 
 
 def dynamic_state(observation: Observation) -> np.ndarray:
-    """Only the robot observation and achieved goal change during an episode."""
-    return np.concatenate(
-        (
-            np.asarray(observation["observation"], dtype=np.float32),
-            np.asarray(observation["achieved_goal"], dtype=np.float32),
-        )
-    )
+    """Predict physical observation once; achieved_goal is derived from it."""
+    return np.asarray(observation["observation"], dtype=np.float32)
 
 
 class DeltaDynamics(nn.Module):
     """Predict the change in dynamic state caused by an action."""
 
-    def __init__(self, state_dim: int, action_dim: int, hidden_dim: int = 128):
+    def __init__(self, state_dim: int, action_dim: int, hidden_dim: int = 128, goal_start: int = 0):
         super().__init__()
         self.state_dim = state_dim
         self.action_dim = action_dim
+        self.hidden_dim = hidden_dim
+        self.goal_start = goal_start
+        if goal_start < 0 or goal_start + 3 > state_dim:
+            raise ValueError("The physical observation must contain the 3D achieved goal.")
         self.network = nn.Sequential(
             nn.Linear(state_dim + action_dim, hidden_dim),
             nn.ReLU(),
@@ -109,12 +108,21 @@ def fit_dynamics(
     batch_size: int = 256,
     learning_rate: float = 1e-3,
     seed: int = 42,
+    goal_start: int = 0,
 ) -> tuple[DeltaDynamics, float]:
     """Train on real transitions; return the model and final normalized loss."""
     if not transitions:
         raise ValueError("At least one real transition is required.")
     if epochs < 1 or batch_size < 1:
         raise ValueError("epochs and batch_size must be positive.")
+
+    for transition in transitions:
+        for observation in (transition.observation, transition.next_observation):
+            physical_goal = dynamic_state(observation)[goal_start : goal_start + 3]
+            if np.shape(observation["achieved_goal"]) != (3,) or not np.allclose(
+                physical_goal, observation["achieved_goal"], rtol=0, atol=1e-6
+            ):
+                raise ValueError("The achieved-goal mapping does not match the real observations.")
 
     states = torch.as_tensor(
         np.stack([dynamic_state(t.observation) for t in transitions]),
@@ -129,7 +137,7 @@ def fit_dynamics(
     )
 
     torch.manual_seed(seed)
-    model = DeltaDynamics(states.shape[1], actions.shape[1])
+    model = DeltaDynamics(states.shape[1], actions.shape[1], goal_start=goal_start)
     model.calibrate(states, actions, next_states)
     optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
     generator = torch.Generator().manual_seed(seed)
@@ -147,6 +155,8 @@ def fit_dynamics(
                 states[batch_indices], next_states[batch_indices]
             )
             loss = nn.functional.mse_loss(prediction, target)
+            if not torch.isfinite(loss):
+                raise FloatingPointError("Dynamics training produced a non-finite loss.")
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
@@ -171,7 +181,6 @@ def imagine_rollout(
     predicted achieved goal; the simulator is never stepped here.
     """
     current = copy_observation(initial_observation)
-    observation_dim = len(current["observation"])
     if len(dynamic_state(current)) != model.state_dim:
         raise ValueError("The observation shape does not match the dynamics model.")
 
@@ -180,8 +189,8 @@ def imagine_rollout(
         action_array = np.asarray(action, dtype=np.float32).copy()
         next_state = model.predict_next(dynamic_state(current), action_array)
         next_observation = copy_observation(current)
-        next_observation["observation"] = next_state[:observation_dim].copy()
-        next_observation["achieved_goal"] = next_state[observation_dim:].copy()
+        next_observation["observation"] = next_state.copy()
+        next_observation["achieved_goal"] = next_state[model.goal_start : model.goal_start + 3].copy()
 
         achieved = next_observation["achieved_goal"]
         desired = next_observation["desired_goal"]
@@ -201,3 +210,25 @@ def imagine_rollout(
             break
 
     return imagined
+
+
+def dynamics_checkpoint(model: DeltaDynamics) -> dict:
+    return {
+        "format_version": 2,
+        "state_dim": model.state_dim,
+        "action_dim": model.action_dim,
+        "hidden_dim": model.hidden_dim,
+        "goal_start": model.goal_start,
+        "state_dict": model.state_dict(),
+    }
+
+
+def restore_dynamics(checkpoint: dict) -> DeltaDynamics:
+    if checkpoint.get("format_version") != 2:
+        raise ValueError("Old dynamics checkpoints predict redundant goal fields; retrain the model.")
+    model = DeltaDynamics(
+        checkpoint["state_dim"], checkpoint["action_dim"],
+        checkpoint["hidden_dim"], checkpoint["goal_start"],
+    )
+    model.load_state_dict(checkpoint["state_dict"])
+    return model
