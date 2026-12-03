@@ -68,6 +68,57 @@ For Colab **without pushing**, use the local `notebooks/dynamics_colab.ipynb` an
 
 The zip is ignored by Git and stays on this computer. Rebuild it after changing the dynamics Python files; otherwise Colab will still run the older bundled version. Dependency versions are not yet pinned to a verified Colab runtime.
 
+## SAC policy training with imagined experience
+
+The new policy experiment uses the same SAC architecture, warm-up, real-step budget,
+and one policy update per real step for baseline, curiosity, and dynamics runs.
+The older PPO comparison remains available with `python -m src.train`.
+The curiosity implementation currently uses forward-prediction error, not RND;
+RND and HER in the planned-methods table are not implemented.
+
+The dynamics method periodically fits the existing predictor on real replay data,
+starts short imagined rollouts from real observations using the current policy,
+and samples a configurable mixture of real and imagined transitions for SAC.
+The default horizon is one step and the default training batch is 50% real data.
+Imagined data is cleared whenever the dynamics model is refit. No additional
+simulator steps are taken to generate imagined transitions. This is a deterministic
+single-model experiment, without MBPO's ensemble or uncertainty estimates.
+
+From the repository root, manually check each method with a small run first:
+
+```powershell
+python -m src.sac_experiment --method baseline --total-timesteps 1200 --learning-starts 500 --eval-freq 600 --eval-episodes 2 --output-dir runs/sac_baseline_smoke
+python -m src.sac_experiment --method dynamics --total-timesteps 1200 --learning-starts 500 --eval-freq 600 --eval-episodes 2 --model-train-freq 500 --model-epochs 2 --rollout-starts 32 --output-dir runs/sac_dynamics_smoke
+```
+
+For a full comparison, use distinct output directories for each method and seed:
+
+```powershell
+python -m src.sac_experiment --method baseline --seed 42 --output-dir runs/sac_baseline_seed42
+python -m src.sac_experiment --method dynamics --seed 42 --output-dir runs/sac_dynamics_seed42
+python -m src.sac_experiment --method curiosity --seed 42 --output-dir runs/sac_curiosity_seed42
+```
+
+These commands default to 100,000 real training steps. Repeat the selected methods
+with the same set of seeds, such as 42, 43, and 44. The command refuses to overwrite
+a nonempty output directory. A small run checks execution, not learning quality.
+
+Each run saves `config.json` (including installed package versions),
+`evaluations.csv`, `run_summary.json`, `best_policy.zip`, and `final_policy.zip`.
+Dynamics runs also save `dynamics_metrics.csv` and `dynamics_model.pt`.
+Check that model updates and generated transitions are nonzero in a dynamics run.
+Compare success versus `real_steps`, plus elapsed time including evaluation;
+evaluation interactions are separate from the real training budget. Dynamics
+training loss is not a held-out accuracy metric. Keep the earlier prediction pilot
+for checking rollout accuracy. The saved policies support evaluation; resuming the
+full experiment with replay buffers and callback state is not implemented.
+
+The existing `dynamics_colab.ipynb` and ZIP run only the prediction pilot. They do
+not include the new SAC integration yet. The SAC files must be made available in
+Colab along with the rest of `src/` before running these commands there.
+The SB3 dependency range targets the 2.7 API used by the replay integration;
+the new policy experiment still needs a manual runtime check.
+
 ## Team responsibilities
 
 | Role | Responsibility |
