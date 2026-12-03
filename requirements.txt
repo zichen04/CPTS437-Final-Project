@@ -5,3 +5,4 @@ numpy
 panda-gym
 stable-baselines3>=2.7.1,<2.8
 torch
+matplotlib

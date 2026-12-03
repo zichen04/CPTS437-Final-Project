@@ -17,6 +17,16 @@ We will start with `PandaReach-v3` in [panda-gym](https://github.com/qgallouedec
 
 The model-based branch is MBPO-inspired, not a claim that we will reproduce the entire paper.
 
+### Current implementation
+
+- `python -m src.train` runs the original PPO baseline and forward-prediction-error curiosity comparison.
+- `python -m src.dynamics_experiment` runs the supervised dynamics prediction pilot.
+- `python -m src.sac_experiment` trains a SAC baseline, the existing curiosity method with SAC, or SAC using imagined transitions.
+
+The original methods table describes the research plan. RND and HER are not
+implemented. The dynamics predictor completed the initial Colab run; the newer
+SAC integration and training notebook still need manual runtime validation.
+
 ## Repository layout
 
 ```text
@@ -24,11 +34,26 @@ The model-based branch is MBPO-inspired, not a claim that we will reproduce the 
 ├── README.md
 ├── requirements.txt          # Dependencies; pin versions after a tested Colab run
 ├── .gitignore
-├── src/                      # Shared environment, training, and evaluation code
-│   └── methods/              # Method-specific implementations
-├── configs/                  # Run settings and fixed comparison budgets
-├── notebooks/                # Thin Colab launchers that call Python modules
-└── results/                  # Small final tables and figures for the report
+├── src/
+│   ├── config.py             # Original PPO settings
+│   ├── envs.py               # Shared environment creation
+│   ├── evaluate.py           # Task-reward policy evaluation
+│   ├── train.py              # Original PPO comparison
+│   ├── dynamics_experiment.py # Prediction accuracy experiment
+│   ├── sac_experiment.py     # SAC baseline, curiosity, or imagined rollouts
+│   └── methods/
+│       ├── baseline.py       # PPO construction
+│       ├── curiosity.py      # Prediction-error reward wrapper
+│       ├── dynamics.py       # Next-state model and imagined transitions
+│       └── model_based.py    # Mixed replay and online model fitting
+├── configs/                  # Reserved; run settings currently use CLI arguments
+├── notebooks/
+│   ├── dynamics_colab.ipynb  # Prediction pilot
+│   └── training_colab.ipynb  # SAC policy training and learning curves
+├── tools/
+│   └── build_colab_bundle.py # Build ZIPs for notebook uploads
+├── results/                  # Small final tables and figures for the report
+└── docs/                     # Milestone drafts
 ```
 
 ## Train with Google Colab
@@ -39,13 +64,19 @@ Google Colab is our default training environment. The algorithms and evaluation 
 
 1. Go to [Google Colab](https://colab.research.google.com/), choose **File > Open notebook > GitHub**, find this repository, and open the launcher notebook after it has been added. You can also use **File > Upload notebook** for a local `.ipynb` file.
 2. Start with a standard CPU runtime. Try a GPU later only if a timed pilot shows that it improves throughput.
-3. In the launcher notebook, clone the repository and install its dependencies:
+3. After the changes are on GitHub's default branch, the Python files can be cloned and installed in Colab:
 
 ```python
 !git clone https://github.com/zichen04/CPTS437-Final-Project.git
 %cd CPTS437-Final-Project
 !python -m pip install -r requirements.txt
 ```
+
+If the code is on a feature branch instead, clone that branch explicitly with
+`git clone --branch feature/dynamics-rollouts https://github.com/zichen04/CPTS437-Final-Project.git`
+after it has been pushed. Opening a notebook from GitHub does not automatically
+download the repository's Python files. The upload workflow below works with local
+changes and does not require a push.
 
 ## Dynamics pilot on `feature/dynamics-rollouts`
 
@@ -59,7 +90,9 @@ python -m src.dynamics_experiment --episodes 100 --epochs 40 --horizons 1 3 5 --
 
 The command writes `rollout_metrics.csv`, `run_summary.json`, and `dynamics_model.pt` under the output directory. `runs/` and model files are ignored by Git. The `model_goal_rmse` column measures predicted achieved-goal error; `unchanged_goal_rmse` is the no-movement comparison. Lower is better. Check the held-out window counts and inspect multi-step error before using the model for policy training.
 
-For Colab **without pushing**, use the local `notebooks/dynamics_colab.ipynb` and `dynamics_colab_bundle.zip` files:
+For Colab **without pushing**, first run `python tools/build_colab_bundle.py --kind pilot`
+from the local repository root. Then use `notebooks/dynamics_colab.ipynb` and the
+generated `dynamics_colab_bundle.zip`:
 
 1. Open [Google Colab](https://colab.research.google.com/) and choose **File > Upload notebook**. Select `notebooks/dynamics_colab.ipynb` from this repository folder.
 2. Run the first code cell. When prompted, upload `dynamics_colab_bundle.zip` from the repository folder. It contains only the dynamics pilot files and `requirements.txt`; the teammate's PPO script is not needed.
@@ -113,11 +146,44 @@ training loss is not a held-out accuracy metric. Keep the earlier prediction pil
 for checking rollout accuracy. The saved policies support evaluation; resuming the
 full experiment with replay buffers and callback state is not implemented.
 
-The existing `dynamics_colab.ipynb` and ZIP run only the prediction pilot. They do
-not include the new SAC integration yet. The SAC files must be made available in
-Colab along with the rest of `src/` before running these commands there.
 The SB3 dependency range targets the 2.7 API used by the replay integration;
 the new policy experiment still needs a manual runtime check.
+
+### Run SAC training in Colab
+
+1. From the repository root on your computer, run:
+
+   ```powershell
+   python tools/build_colab_bundle.py
+   ```
+
+   This builds `dynamics_colab_bundle.zip` for the prediction pilot and
+   `training_colab_bundle.zip` for policy training. It packages source files;
+   it does not train anything. Rebuild after changing source or dependencies.
+
+2. Upload `notebooks/training_colab.ipynb` to Colab with **File > Upload notebook**.
+   Choose a CPU runtime initially.
+3. Run the notebook cells in order. Upload `training_colab_bundle.zip` when asked,
+   install dependencies, and mount Drive.
+4. Leave `MODE = 'smoke'`, `METHODS = ['baseline', 'dynamics']`, and `SEEDS = [42]`
+   for the first manual check. This runs 1,200 real steps per method. Confirm both
+   finish and the dynamics summary shows nonzero model updates and imagined data.
+5. Change `MODE = 'full'` and rerun the settings and following cells for the
+   100,000-step runs. For final comparisons use the same seeds for every method,
+   for example `[42, 43, 44]`. Add `'curiosity'` to `METHODS` to run the existing
+   prediction-error curiosity wrapper with the same SAC learner.
+6. The final cells display summaries and plot mean success and task return versus
+   real training steps. With multiple seeds, shading shows one standard deviation.
+   Outputs and `learning_curves.png` are saved under
+   `MyDrive/CPTS437-Final-Project/runs/<mode>_<timestamp>/`.
+
+The settings cell creates a fresh experiment folder each time it runs. To rerun
+training, rerun that cell first; the trainer refuses to overwrite an existing run.
+After an interrupted session, completed runs and partial evaluation CSVs remain
+on Drive, but continuing a run from its replay and callback state is not supported.
+
+Use `dynamics_colab.ipynb` to measure prediction accuracy and
+`training_colab.ipynb` to measure policy learning. Both call reusable `.py` modules.
 
 ## Team responsibilities
 
