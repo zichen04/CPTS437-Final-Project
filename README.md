@@ -287,10 +287,52 @@ Focused checks are supplied for manual execution:
 python -m unittest discover -s tests -p test_llm_init.py -v
 ```
 
-This increment does not yet call an LLM or launch the initialization comparison.
-The remaining increments will add bounded open-model inference and saved prompt/
-response artifacts, matched SAC runs with complete timing and interaction counts,
-and a separate Colab launcher. The first version uses one saved proposal across
+The second increment adds `src/llm_prompt.py` and `src/llm_generate.py` to create
+one saved proposal with a local open-weight model. In a CUDA runtime with the
+repository files available, install the optional inference dependencies and run:
+
+```powershell
+python -m pip install -r requirements-llm.txt
+python -m src.llm_generate --model-id Qwen/Qwen3.5-9B --seed 42 --output-dir runs/llm_proposal_qwen9b_seed42
+```
+
+`Qwen/Qwen3.5-4B` is also supported for an initial smaller-model attempt. These
+models and the optional dependency stack still need a manual Colab runtime check.
+The inference command uses 4-bit NF4 weights, FP16 computation, eager attention,
+and one NVIDIA GPU, without CPU offloading. This is text-only prompting of the
+multimodal model class; the vision tower is still loaded and uses memory.
+Defaults allow 4,096 tokens total, up to 2,048 output tokens, and a best-effort
+300-second decoding limit. Model download/loading time is separate from that
+decoding limit. The command checks the prompt/output token budget before loading
+the large model. It makes at most one generate call and never retries or falls
+back to another model automatically. Greedy decoding is the default; a positive
+`--temperature` enables seeded sampling. Thinking is disabled in the chat template.
+
+The prompt states the task, physical inputs, action meaning, architecture, and
+tensor contract. It provides no controller weights, trajectories, evaluation
+goals, simulator access, or gradient feedback. This stage takes zero environment
+interactions. It saves `messages.json`, the rendered `prompt.txt`, raw and decoded
+response text, output token IDs, `requirements.lock.txt`, and
+`generation_summary.json`. The summary records the resolved immutable model
+revision, dependency versions, source hashes, settings, token counts, separate
+loading/generation timing, and peak CUDA memory. Valid responses that finish with
+an end-of-sequence token additionally produce `proposal.json` and its hash.
+Invalid, unfinished, or budget-limited responses preserve
+their output, mark the attempt rejected, and exit with an error; they do not
+produce a fallback initialization. A normal keyboard interruption is recorded as
+`interrupted`; an abrupt runtime disconnect may prevent final metadata from being
+written. Acceptance checks format, not control quality.
+
+Artifact handling can be checked manually without downloading a model:
+
+```powershell
+python -m unittest discover -s tests -p test_llm_generation.py -v
+```
+
+The initialization comparison and dedicated Colab launcher are not implemented
+yet. The existing Colab ZIPs do not contain the new LLM files or optional inference
+dependencies. The remaining increments will add matched SAC runs with complete
+timing and interaction counts, and a separate Colab launcher. The first version uses one saved proposal across
 RL seeds; repeated edits during training are outside its scope. Final evaluation
 goals must be separate from any proposal-selection feedback. LLM loading and
 generation costs must be reported alongside RL costs.
@@ -302,6 +344,9 @@ conditions have matching training/evaluation budgets; costs include LLM overhead
 and the Colab archive contains every required file. Tests and training are run
 manually by the team, and runtime success is reported separately from learning
 improvements.
+
+See [the LLM implementation and review plan](docs/llm_weight_init_plan.md) for the
+commit sequence, experimental controls, and acceptance checklist.
 
 ## Team responsibilities
 
