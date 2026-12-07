@@ -29,12 +29,24 @@ BUNDLES = {
             "tests/test_review_fixes.py",
         ],
     ),
+    "llm": (
+        "llm_colab_bundle.zip",
+        COMMON + [
+            "requirements-llm.txt", "src/envs.py", "src/evaluate.py", "src/runtime.py",
+            "src/methods/tiny_policy.py", "src/methods/llm_init.py",
+            "src/llm_prompt.py", "src/llm_generate.py", "src/llm_experiment.py",
+            "src/llm_evaluation.py", "src/llm_colab.py",
+            "tests/test_llm_init.py", "tests/test_llm_generation.py",
+            "tests/test_llm_experiment.py", "tests/test_llm_colab.py",
+            "notebooks/llm_colab.ipynb",
+        ],
+    ),
 }
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--kind", choices=["pilot", "training", "all"], default="all")
+    parser.add_argument("--kind", choices=[*BUNDLES, "all"], default="all")
     args = parser.parse_args()
     selected = BUNDLES if args.kind == "all" else {args.kind: BUNDLES[args.kind]}
     for archive_name, names in selected.values():

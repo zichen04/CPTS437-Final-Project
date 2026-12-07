@@ -22,7 +22,7 @@ control or faster learning.
    call; explicit token/context and best-effort decoding-time budgets; saved
    prompt, output, model revision, source hashes, dependencies, timing and memory.
    Invalid or unfinished responses are saved and rejected without fallback.
-3. **Matched initialization comparison — implemented, awaiting commit approval.**
+3. **Matched initialization comparison — committed as `8bb2d5c`.**
    A separate runner for random, saved LLM, and fixed controller initializations.
    It logs zero-step performance, training/evaluation interactions separately,
    success and task return versus real steps, policy updates, and elapsed costs.
@@ -32,10 +32,14 @@ control or faster learning.
    RL run. Curve and final goal sets are separate, with learner RNG preserved.
    Scheduled policy snapshots are available; faithful training recovery is not
    implemented for this separate runner.
-4. **Colab workflow and complete source bundle — planned.**
+4. **Colab workflow and complete source bundle — implemented, awaiting commit approval.**
    A dedicated launcher separates GPU proposal generation from CPU SAC training,
    saves artifacts to Drive, offers a short manual check, and plots matched
-   learning curves. The bundle must include all imports and both dependency files.
+   learning curves. The bundle includes the required runtime modules, notebook,
+   manual checks and both dependency files. Each session saves its exact source
+   ZIP, settings/hash, and command logs with return status and elapsed time.
+   Installation/check costs are separate from proposal and comparison costs.
+   Runtime validation remains manual.
 
 User approval is required before each local commit. Nothing is pushed by the
 coding agent. The team runs tests, inference, and training manually.
@@ -86,7 +90,8 @@ coding agent. The team runs tests, inference, and training manually.
 ## Validation status
 
 Focused manual checks exist in `tests/test_llm_init.py`,
-`tests/test_llm_generation.py`, and `tests/test_llm_experiment.py`.
+`tests/test_llm_generation.py`, `tests/test_llm_experiment.py`, and
+`tests/test_llm_colab.py`.
 The coding agent has not run these tests, installed
 the inference stack, downloaded an LLM, or executed inference/training. Python
 syntax inspection does not establish GPU compatibility or learning improvement.

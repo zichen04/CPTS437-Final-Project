@@ -33,6 +33,7 @@ SAC integration and training notebook still need manual runtime validation.
 .
 ├── README.md
 ├── requirements.txt          # Dependencies; pin versions after a tested Colab run
+├── requirements-llm.txt      # Optional GPU inference dependencies
 ├── .gitignore
 ├── src/
 │   ├── config.py             # Original PPO settings
@@ -43,15 +44,23 @@ SAC integration and training notebook still need manual runtime validation.
 │   ├── train.py              # Original PPO comparison
 │   ├── dynamics_experiment.py # Prediction accuracy experiment
 │   ├── sac_experiment.py     # SAC baseline, curiosity, or imagined rollouts
+│   ├── llm_prompt.py         # Task and tensor contract for the LLM
+│   ├── llm_generate.py       # Generate one saved policy initialization
+│   ├── llm_experiment.py     # Matched random/LLM/controller SAC comparison
+│   ├── llm_evaluation.py     # Isolated evaluations and interaction counts
+│   ├── llm_colab.py          # Notebook command logs and result plots
 │   └── methods/
 │       ├── baseline.py       # PPO construction
 │       ├── curiosity.py      # Prediction-error reward wrapper
 │       ├── dynamics.py       # Next-state model and imagined transitions
-│       └── model_based.py    # Mixed replay and online model fitting
+│       ├── model_based.py    # Mixed replay and online model fitting
+│       ├── tiny_policy.py    # Shared tiny actor and matched critics
+│       └── llm_init.py       # Validated numerical weight proposals
 ├── configs/                  # Reserved; run settings currently use CLI arguments
 ├── notebooks/
 │   ├── dynamics_colab.ipynb  # Prediction pilot
-│   └── training_colab.ipynb  # SAC policy training and learning curves
+│   ├── training_colab.ipynb  # SAC policy training and learning curves
+│   └── llm_colab.ipynb       # Generate/reuse weights and compare tiny policies
 ├── tools/
 │   └── build_colab_bundle.py # Build ZIPs for notebook uploads
 ├── tests/                    # Focused checks to run manually
@@ -175,8 +184,9 @@ the new policy experiment still needs a manual runtime check.
    python tools/build_colab_bundle.py
    ```
 
-   This builds `dynamics_colab_bundle.zip` for the prediction pilot and
-   `training_colab_bundle.zip` for policy training. It packages source files;
+   This builds `dynamics_colab_bundle.zip` for the prediction pilot,
+   `training_colab_bundle.zip` for the original policy comparison, and
+   `llm_colab_bundle.zip` for the initialization experiment. It packages source files;
    it does not train anything. Rebuild after changing source or dependencies.
 
 2. Upload `notebooks/training_colab.ipynb` to Colab with **File > Upload notebook**.
@@ -404,9 +414,62 @@ Scheduled `policy_snapshots/` are saved every 10,000 steps by default. They cont
 policies, without replay or a supported faithful training-resume workflow for this
 experiment. The older SAC experiment's recovery command does not apply here.
 
-The dedicated LLM Colab launcher and complete LLM ZIP are the next increment.
-The existing Colab ZIPs do not contain these new files. This first version uses
-one initialization before training; repeated LLM edits are outside its scope.
+### Run the initialization experiment in Colab
+
+1. On your computer, from the repository root, run:
+
+   ```powershell
+   python tools/build_colab_bundle.py --kind llm
+   ```
+
+   This creates `llm_colab_bundle.zip`, containing the complete LLM workflow,
+   both requirement files, the notebook, and the manual fixture checks. The ZIP
+   stays local and is ignored by Git. Rebuild it after changing source code.
+2. Upload `notebooks/llm_colab.ipynb` to Colab. Start with a CPU runtime, upload
+   the LLM ZIP when prompted, and keep `STAGE = 'train'`, `MODE = 'smoke'`,
+   `CONDITIONS = ['random', 'controller']`, and `SEEDS = [42]`. Run the cells in
+   order. This checks the simulator/training workflow before downloading an LLM.
+   `RUN_CHECKS = True` also runs optional fixture checks. Nothing has been run by
+   the coding agent beyond syntax inspection and packaging.
+3. For proposal generation, select an NVIDIA GPU runtime under **Runtime > Change
+   runtime type**. Upload the bundle again if the runtime reset, choose
+   `STAGE = 'generate'`, and run the notebook. Only this stage installs the optional
+   inference requirements. The default is Qwen3.5-9B; 4B is an explicit manual
+   alternative, without automatic fallback. One generation attempt runs and its
+   output, error/status record and command log remain on Drive. Copy the accepted
+   proposal folder path printed by the notebook.
+4. Switch back to a CPU runtime for training if desired. Upload the bundle again,
+   choose `STAGE = 'train'`, paste the path into `PROPOSAL_DIR`, and select
+   `CONDITIONS = ['random', 'llm', 'controller']`. Keep smoke mode for a first
+   all-condition execution check. Then use `MODE = 'full'` and matching RL seeds,
+   for example `[42, 43, 44]`, to run nine 100,000-step comparisons. Reuse the same
+   accepted proposal. The LLM is never called in this stage. Changing `MODE`
+   alone does not add the LLM condition or change the seed set.
+5. The last cells show initial, curve-final and separate final-goal success rates,
+   interaction/time counts, and learning curves. Interaction and return curves
+   show mean across seeds with ±1 sample SD when multiple seeds are available,
+   not confidence intervals. The time panel pairs mean success and mean elapsed
+   at matched checkpoints; each LLM run includes the full proposal cost there.
+
+Each run of the notebook's session-folder cell creates a fresh
+`MyDrive/CPTS437-Final-Project/llm_sessions/<stage>_<mode>_<timestamp>_<id>/`
+folder. It contains the uploaded source ZIP, notebook settings and source ZIP
+hash, command `.log`/`.json` records, plus `proposal/` or `comparison/` outputs.
+The figure is `comparison/initialization_learning_curves.png`. Recreate the
+session folder before repeating a command; existing logs and outputs are never
+silently reused. Incomplete comparisons cannot display old completed results.
+
+Dependency installation and optional fixture checks have separate elapsed-time
+records. Preserve failed/repeated generation attempts and report those costs
+alongside the accepted attempt. Generation runs in a subprocess; it exits before
+the notebook continues. Training is explicitly on CPU even if a GPU runtime is
+still selected. Switch runtime types manually to release the reserved GPU. A
+runtime change can clear local files; the proposal, source and results persist
+on Drive. No push is needed for this workflow.
+
+This first version uses one initialization before training; repeated LLM edits
+are outside its scope. The notebook and inference stack still require manual
+Colab validation, and successful execution does not establish better learning.
 
 The acceptance checks for review are: actual actor weights match the saved
 proposal; critics and initial uncertainty are controlled; malformed proposals
