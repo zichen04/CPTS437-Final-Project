@@ -329,13 +329,84 @@ Artifact handling can be checked manually without downloading a model:
 python -m unittest discover -s tests -p test_llm_generation.py -v
 ```
 
-The initialization comparison and dedicated Colab launcher are not implemented
-yet. The existing Colab ZIPs do not contain the new LLM files or optional inference
-dependencies. The remaining increments will add matched SAC runs with complete
-timing and interaction counts, and a separate Colab launcher. The first version uses one saved proposal across
-RL seeds; repeated edits during training are outside its scope. Final evaluation
-goals must be separate from any proposal-selection feedback. LLM loading and
-generation costs must be reported alongside RL costs.
+### Compare the three initializations
+
+The third increment adds `src/llm_experiment.py` and `src/llm_evaluation.py`.
+It trains the same tiny SAC policy from random, saved LLM, and fixed controller
+weights. Generate one accepted proposal first, then run from the repository root:
+
+```powershell
+python -m src.llm_experiment --proposal-dir runs/llm_proposal_qwen9b_seed42 --seeds 42 43 44 --output-dir runs/llm_comparison
+```
+
+This launches nine independent runs: three conditions for each of three RL seeds,
+with 100,000 real steps per run. The same proposal is reused across RL seeds;
+the runner never imports the inference module or loads an LLM. Only
+`requirements.txt` is needed for this stage. Keep the proposal's
+`generation_summary.json` beside `proposal.json`: the runner verifies the accepted
+status, completion, matching weight hash, zero proposal interactions, model
+revision, and recorded generation cost before training. It copies proposal
+artifacts into the comparison folder for later review.
+
+You can manually check the runner before downloading an LLM:
+
+```powershell
+python -m src.llm_experiment --conditions random controller --total-timesteps 1200 --learning-starts 500 --eval-freq 600 --eval-episodes 2 --final-eval-episodes 2 --checkpoint-freq 600 --output-dir runs/llm_comparison_smoke
+python -m unittest discover -s tests -p test_llm_experiment.py -v
+```
+
+These checks have not been run by the coding agent. For an all-condition short
+check, add `llm` to `--conditions` and supply an accepted `--proposal-dir`.
+Choose a fresh output directory for every attempt. The runner stops on errors;
+completed runs and partial CSVs remain available in that folder.
+
+Every condition uses the same training budget, replay settings, seed set and
+constant initial uncertainty. The runner saves `initial_mean_weights.json`,
+`initial_controls.pt`, and `initialization.json` for each run. It verifies the
+executed mean weights against the requested proposal and compares hashes of the
+initial critics, target critics, uncertainty head and entropy parameter across
+conditions for each seed. The controller's weights remain trainable.
+
+The default 1,000-step warm-up uses uniform random actions in every condition;
+initial actor weights do not guide those actions. `--learning-starts 0` lets the
+initial policy control exploration immediately, but use the same setting in all
+conditions and label the experiment accordingly. `--torch-threads` defaults to 1
+for the small CPU networks. Hardware and installed dependencies are recorded.
+
+The learning curve includes a zero-step evaluation, then evaluations every 5,000
+real steps and after the final update. Periodic evaluations occur before that
+step's gradient update; `policy_updates` records the exact count. Evaluations use
+a separate environment and preserve learner RNG state and policy mode. By default
+the curve uses ten fixed reset seeds starting at 1,000,000. A final evaluation
+uses 100 separate seeds starting at 2,000,000, once after training. The runner
+rejects overlapping curve, final, and possible training seed ranges. Do not use
+the final goal set to choose proposals or tune settings.
+
+Each condition/seed folder contains `config.json`, the initialization artifacts,
+`evaluations.csv`, `final_evaluation.json`, `final_policy.zip`, and
+`run_summary.json`. Curve CSVs log cumulative training and evaluation interactions
+separately, returns, success, policy updates, evaluation duration, elapsed local
+time, and elapsed time plus the full recorded proposal cost for the LLM condition.
+The learning-loop time excludes evaluation calls but includes callback and file
+I/O. Total run time includes setup, evaluations and saving. Seed lists, dependency
+versions, source hashes, the dependency snapshot, copied proposal artifacts, and
+`comparison_summary.json` are saved at the comparison root.
+
+The comparison summary counts the recorded generation cost once overall and also
+shows its allocation across completed LLM runs. Per-run unamortized times each
+include the full proposal cost; do not sum those to obtain the overall comparison
+cost. These costs cover the accepted generation attempt and runner execution;
+report any other manual proposal attempts, dependency installation, or notebook
+setup separately. CPU and GPU seconds are reported with their hardware, rather
+than treated as interchangeable compute.
+
+Scheduled `policy_snapshots/` are saved every 10,000 steps by default. They contain
+policies, without replay or a supported faithful training-resume workflow for this
+experiment. The older SAC experiment's recovery command does not apply here.
+
+The dedicated LLM Colab launcher and complete LLM ZIP are the next increment.
+The existing Colab ZIPs do not contain these new files. This first version uses
+one initialization before training; repeated LLM edits are outside its scope.
 
 The acceptance checks for review are: actual actor weights match the saved
 proposal; critics and initial uncertainty are controlled; malformed proposals

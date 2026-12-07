@@ -17,17 +17,21 @@ control or faster learning.
    Six physical features, a `6 -> 16 ReLU -> 3` mean network, shared initial
    uncertainty, matched critics, strict proposal validation, one-time assignment,
    and a fixed proportional controller with velocity damping.
-2. **One-shot proposal generation — implemented, awaiting commit approval.**
+2. **One-shot proposal generation — committed as `11d9cc6`.**
    Versioned task prompt; Qwen3.5 9B or 4B on one GPU in 4-bit; one generation
    call; explicit token/context and best-effort decoding-time budgets; saved
    prompt, output, model revision, source hashes, dependencies, timing and memory.
    Invalid or unfinished responses are saved and rejected without fallback.
-3. **Matched initialization comparison — planned.**
+3. **Matched initialization comparison — implemented, awaiting commit approval.**
    A separate runner for random, saved LLM, and fixed controller initializations.
-   It must log zero-step performance, training/evaluation interactions separately,
+   It logs zero-step performance, training/evaluation interactions separately,
    success and task return versus real steps, policy updates, and elapsed costs.
-   Save the actual starting mean weights and digests for auditing. Reuse one
-   accepted proposal across RL seeds; never load the LLM inside an RL run.
+   It saves the actual starting mean weights, controlled tensors and digests for
+   auditing, and verifies controls match across conditions for each seed. One
+   accepted proposal is reused across RL seeds; the LLM is not loaded inside an
+   RL run. Curve and final goal sets are separate, with learner RNG preserved.
+   Scheduled policy snapshots are available; faithful training recovery is not
+   implemented for this separate runner.
 4. **Colab workflow and complete source bundle — planned.**
    A dedicated launcher separates GPU proposal generation from CPU SAC training,
    saves artifacts to Drive, offers a short manual check, and plots matched
@@ -81,7 +85,8 @@ coding agent. The team runs tests, inference, and training manually.
 
 ## Validation status
 
-Focused manual checks exist in `tests/test_llm_init.py` and
-`tests/test_llm_generation.py`. The coding agent has not run these tests, installed
+Focused manual checks exist in `tests/test_llm_init.py`,
+`tests/test_llm_generation.py`, and `tests/test_llm_experiment.py`.
+The coding agent has not run these tests, installed
 the inference stack, downloaded an LLM, or executed inference/training. Python
 syntax inspection does not establish GPU compatibility or learning improvement.
