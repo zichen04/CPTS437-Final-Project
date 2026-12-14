@@ -1,3 +1,9 @@
 # Add exact package versions after the team verifies one working setup.
 # Likely packages include panda-gym, stable-baselines3, gymnasium,
 # numpy, pandas, and matplotlib. Do not treat this file as runnable yet.
+panda-gym==3.0.7
+stable-baselines3==2.9.2
+gymnasium==1.4.0
+pyyaml
+pandas
+matplotlib
