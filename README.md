@@ -1,4 +1,4 @@
-# CPTS 437 Final Project: Efficient Learning for Sparse-Reward PandaReach
+# CPTS 437 Final Project: Efficient Learning for Sparse-Reward
 
 ## Project question
 
@@ -47,16 +47,14 @@ Google Colab is our default training environment. The algorithms and evaluation 
 !python -m pip install -r requirements.txt
 ```
 
-## Team responsibilities
+## Goals
 
-| Role | Responsibility |
-| --- | --- |
-| Baseline and setup | Integrate the existing setup code; make SAC train and save reliably |
-| Curiosity | Implement RND and verify the intrinsic reward before full runs |
+| Task | Description | 
+| --- | --- | --- |
+| Baseline and setup | Integrate the existing setup code; make SAC train and save reliably | 
+| Curiosity | Implement RND and verify the intrinsic reward before full runs | 
 | Dynamics | Train and validate a next-state model; add short model-generated rollouts |
-| Evaluation and integration | Build shared evaluation, organize seeds, summarize results and figures |
-
-Each member should review another member's changes. Agree on the observation format, run configuration, and logged fields before the method branches diverge.
+| Evaluation and integration | Build shared evaluation, organize seeds, summarize results and figures | 
 
 ## Git workflow
 
