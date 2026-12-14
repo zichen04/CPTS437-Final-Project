@@ -1,0 +1,21 @@
+{
+  "env": "PandaPush-v3",
+  "steps": 2000,
+  "seeds": [
+    42
+  ],
+  "methods": [
+    "baseline_sac",
+    "sac_rnd",
+    "sac_her"
+  ],
+  "eval_freq": 1000,
+  "eval_episodes": 2,
+  "final_eval_episodes": 3,
+  "learning_starts": 1000,
+  "train_freq": 8,
+  "threads": 1,
+  "workers": 2,
+  "beta": 0.1,
+  "output_dir": "results\\PandaPush-v3_sac_steps2000_20261205_125529_419692"
+}

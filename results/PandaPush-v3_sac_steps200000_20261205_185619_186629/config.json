@@ -1,0 +1,36 @@
+{
+  "env": "PandaPush-v3",
+  "steps": 200000,
+  "seeds": [
+    43
+  ],
+  "methods": [
+    "sac_her"
+  ],
+  "eval_freq": 20000,
+  "eval_episodes": 20,
+  "final_eval_episodes": 100,
+  "learning_starts": 1000,
+  "net_arch": [
+    256,
+    256
+  ],
+  "batch_size": 256,
+  "learning_rate": 0.001,
+  "gamma": 0.95,
+  "tau": 0.05,
+  "buffer_size": 1000000,
+  "train_freq": 1,
+  "gradient_steps": 1,
+  "device": "cpu",
+  "threads": 1,
+  "workers": 1,
+  "beta": 0.1,
+  "output_dir": "results\\PandaPush-v3_sac_steps200000_20261205_185619_186629",
+  "evaluation_seed_starts": {
+    "43": {
+      "checkpoint": 1000,
+      "final": 1020
+    }
+  }
+}

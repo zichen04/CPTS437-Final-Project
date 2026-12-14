@@ -1,0 +1,4 @@
+method,env_id,seed,requested_timesteps,timesteps,eval_episodes,training_seconds,wall_seconds,mean_return,std_return,success_rate
+baseline_sac,PandaPush-v3,42,2000,2000,3,2.7941810000047553,5.502035900004557,-50.0,0.0,0.0
+sac_rnd,PandaPush-v3,42,2000,2000,3,3.2331689999846276,5.979705700010527,-50.0,0.0,0.0
+sac_her,PandaPush-v3,42,2000,2000,3,2.73880759999156,3.5030097999988357,-50.0,0.0,0.0
